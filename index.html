@@ -53,6 +53,7 @@ textarea{min-height:260px;font:16px/1.45 ui-monospace,Menlo,monospace}
 .help{margin:8px 0;font-size:.9rem}
 .help summary{cursor:pointer;font-weight:600;color:var(--acc)}
 .help ul{padding-left:18px;margin:6px 0}
+.hero button.link{color:var(--hiink)}
 .hide{display:none}
 .err{color:#b3261e;font-size:.9rem}
 @media (prefers-color-scheme:dark){.err{color:#ff8a80}}
@@ -78,6 +79,21 @@ section{padding:16px 14px}
 <input id="ag" type="number" inputmode="decimal" min="0" placeholder="$ 0">
 <label for="agd">¿Cuándo te lo depositan?</label>
 <input id="agd" type="date" style="background:#fff;color:#2b1d00;border-color:#2b1d00">
+<button class="link" id="openAg" type="button">No sé cuánto me toca: ayúdame a calcularlo</button>
+</section>
+
+<section class="hide" id="agcalc">
+<h2>Calcula tu aguinaldo</h2>
+<p class="mut">Por ley son mínimo 15 días de sueldo, y se paga a más tardar el 20 de diciembre. Si trabajaste menos de un año, te toca la parte proporcional.</p>
+<label for="agm">Tu sueldo mensual bruto</label>
+<input id="agm" type="number" inputmode="decimal" min="0" placeholder="$ 0">
+<p class="mut" style="margin-top:6px">Normalmente se calcula con tu sueldo base, sin comisiones ni horas extra. Es el renglón “Sueldo” de tu recibo, antes de descuentos. Si te pagan por quincena, multiplícalo por 2.</p>
+<div class="row">
+<div><label for="agdias">Días de aguinaldo que te da tu empresa</label><input id="agdias" type="number" inputmode="decimal" min="0" value="15"></div>
+<div><label for="agt">Días que trabajaste este año</label><input id="agt" type="number" inputmode="numeric" min="0" max="365" value="365"></div>
+</div>
+<div class="res" id="agres"></div>
+<button type="button" id="useAg" class="hide" style="margin-top:10px">Usar este monto como mi aguinaldo</button>
 </section>
 
 <section>
@@ -255,7 +271,7 @@ function imss(g){
   var exc=Math.max(0,sd-3*UMA_D)*30.4*0.004;
   return fijo+exc;
 }
-var netMonthly=0,curTab="A";
+var netMonthly=0,curTab="A",lastGross=0,agNet=0;
 function calc(){
   var mode=curTab, tabA=mode==="A", out=$("cres"), btn=$("useNet");
   netMonthly=0;
@@ -266,7 +282,7 @@ function calc(){
     var g=mode==="C"?(N("c1")/parseFloat($("c2").value)*30.4):N("b1")*parseFloat($("b0").value);
     if(!g){out.innerHTML=mode==="C"?'Escribe tu salario diario del IMSS.':'Escribe el total de percepciones de tu recibo.';btn.classList.add("hide");return}
     var a=isr(g), im=imss(g), o=mode==="B"?N("b2"):0;
-    netMonthly=Math.max(0,g-a.isr-im-o);
+    lastGross=g;netMonthly=Math.max(0,g-a.isr-im-o);
     out.innerHTML='Tu ingreso neto mensual estimado es<div class="big">'+M(netMonthly)+'</div>'
      +'<div class="bk"><span>'+(mode==="C"?"Sueldo bruto estimado":"Sueldo bruto mensual")+'</span><span>'+M(g)+'</span></div>'
      +'<div class="bk"><span>ISR retenido'+(a.sub?' (con subsidio al empleo)':'')+'</span><span>−'+M(a.isr)+'</span></div>'
@@ -417,6 +433,26 @@ function renderPlan(p){
   p.notes.forEach(function(n){h+='<li>'+esc(n)+'</li>'});
   return h+'</ul><p class="mut" style="margin-top:8px">Reparto orientativo; no es asesoría financiera certificada.</p>';
 }
+function rawTax(m){var r=isr(m);return r.isr+r.sub}
+function agCalc(){
+  var m=N("agm"),d=N("agdias"),t=Math.min(N("agt"),365),o=$("agres"),b=$("useAg");agNet=0;
+  if(!m||!d||!t){o.textContent="";b.classList.add("hide");return}
+  var bruto=m/30*d*t/365,exento=30*UMA_D,grav=Math.max(0,bruto-exento),imp=0;
+  if(grav>0){var ex=grav/365*30.4;imp=(rawTax(m+ex)-rawTax(m))/ex*grav}
+  agNet=Math.max(0,bruto-imp);
+  o.innerHTML='Tu aguinaldo neto estimado es<div class="big">'+M(agNet)+'</div>'
+   +'<div class="bk"><span>Aguinaldo bruto</span><span>'+M(bruto)+'</span></div>'
+   +'<div class="bk"><span>Parte libre de impuesto (hasta '+M(exento)+')</span><span>'+M(Math.min(bruto,exento))+'</span></div>'
+   +'<div class="bk"><span>ISR sobre el excedente</span><span>−'+M(imp)+'</span></div>'
+   +'<p class="mut" style="margin-top:8px">Estimación con meses de 30 días. Tu empresa puede calcularlo distinto: confirma con nómina.</p>';
+  b.classList.remove("hide");
+}
+["agm","agdias","agt"].forEach(function(i){$(i).addEventListener("input",agCalc)});
+$("openAg").onclick=function(){
+  var s=$("agcalc");s.classList.toggle("hide");
+  if(!s.classList.contains("hide")){if(!$("agm").value&&lastGross)$("agm").value=Math.round(lastGross);agCalc();s.scrollIntoView({behavior:"smooth",block:"start"})}
+};
+$("useAg").onclick=function(){$("ag").value=Math.round(agNet);$("agcalc").classList.add("hide");save();$("ag").scrollIntoView({behavior:"smooth",block:"center"})};
 function paintEst(){
   var v=$("est").value;
   document.querySelectorAll("#estOpts .opt").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.v===v)});
