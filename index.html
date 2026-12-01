@@ -54,6 +54,10 @@ textarea{min-height:260px;font:16px/1.45 ui-monospace,Menlo,monospace}
 .help summary{cursor:pointer;font-weight:600;color:var(--acc)}
 .help ul{padding-left:18px;margin:6px 0}
 .hero button.link{color:var(--hiink)}
+.donut{display:block;margin:6px auto;width:100%;max-width:240px}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px}
+.ctr{fill:var(--ink)}.ctr2{fill:var(--mut)}
+.plain{padding-left:18px;margin:6px 0}.plain li{margin-bottom:8px}
 .hide{display:none}
 .err{color:#b3261e;font-size:.9rem}
 @media (prefers-color-scheme:dark){.err{color:#ff8a80}}
@@ -224,6 +228,8 @@ section{padding:16px 14px}
 <button type="button" class="chip" aria-pressed="false">Estudios</button>
 <button type="button" class="chip" aria-pressed="false">Retiro</button>
 </div>
+<label for="urg">¿Hay un gasto que ya sabes que viene? (reparación, escuela, médico…)</label>
+<div class="row"><div><input id="urgn" aria-label="Qué gasto es" placeholder="¿Qué es?"></div><div><input id="urg" type="number" inputmode="decimal" min="0" aria-label="Monto" placeholder="$ 0"></div></div>
 <label for="notas">Monto y plazo de cada meta, o algo más que quieras contar</label>
 <textarea id="notas" style="min-height:90px;font:inherit" placeholder="Ej.: enganche de $80,000 en 18 meses"></textarea>
 </section>
@@ -381,7 +387,7 @@ $("gen").onclick=function(){
   L.push("","METAS: "+(sets.goals.length?sets.goals.join(", "):"sin elegir"));
   if($("notas").value.trim())L.push("Notas: "+$("notas").value.trim());
   var fo=fondo();if(fo)L.push("","FONDO DE AHORRO A RECIBIR EN DICIEMBRE: "+M(fo)+(N("fpr")?" (ya restado un préstamo de "+M(N("fpr"))+")":""));
-  var p=reparto();$("plan").innerHTML=renderPlan(p);
+  var p=reparto2();$("plan").innerHTML=renderPlan2(p);
   if(p.rows.length){L.push("","REPARTO SUGERIDO (herramienta, sobre "+M(p.tot)+")");p.rows.forEach(function(r){L.push("- "+r[0]+": "+M(r[1]))})}
   var t=L.join("\n");
   $("sum").value=t;$("out").classList.remove("hide");upd();
@@ -453,6 +459,53 @@ $("openAg").onclick=function(){
   if(!s.classList.contains("hide")){if(!$("agm").value&&lastGross)$("agm").value=Math.round(lastGross);agCalc();s.scrollIntoView({behavior:"smooth",block:"start"})}
 };
 $("useAg").onclick=function(){$("ag").value=Math.round(agNet);$("agcalc").classList.add("hide");save();$("ag").scrollIntoView({behavior:"smooth",block:"center"})};
+var C={deuda:`#c0392b`,urg:`#e67e22`,col:`#1fa88a`,meta:`#3b6fd4`,gus:`#f2b134`};
+function reparto2(){
+  var ag=N(`ag`),fa=fondo(),tot=ag+fa,g=gastos(),sav=N(`sav`),ing=N(`ing`),ds=debts(),R=[],minTot=0,freed=0;
+  if(!tot)return {rows:[],tot:0};
+  ds.forEach(function(d){minTot+=parseFloat(d.m)||0});
+  var gus=Math.round(tot*0.10),rest=tot-gus,small=tot*0.25;
+  ds.map(function(d){return {n:d.n||`Deuda`,s:+d.s||0,t:+d.t||0,m:+d.m||0}}).filter(function(d){return d.s>0&&(d.t>=15||d.s<=small)}).sort(function(a,b){return b.t-a.t||a.s-b.s}).forEach(function(d){var p=Math.min(d.s,rest);if(p>0){R.push([`Pagar “`+d.n+`”`,p,C.deuda,`deuda`]);rest-=p;if(p>=d.s)freed+=d.m}});
+  var u=Math.min(N(`urg`),rest);
+  if(u>0){R.push([`Para `+($(`urgn`).value.trim()||`el gasto que viene`),u,C.urg,`urg`]);rest-=u}
+  var need=g>0?Math.max(0,3*g-sav):0,e=Math.min(need,rest);
+  if(e>0){R.push([`Colchón para imprevistos`,e,C.col,`col`]);rest-=e}
+  var gs=sets.goals.filter(function(x){return x!==`Fondo de emergencia`&&x!==`Salir de deudas`});
+  if(rest>0){
+    if(gs.length){var each=Math.round(rest/gs.length);gs.forEach(function(x,i){R.push([x,i===gs.length-1?rest-each*(gs.length-1):each,C.meta,`meta`])})}
+    else R.push([`Ahorro extra`,rest,C.meta,`meta`]);
+  }
+  R.push([`Para gastar en diciembre`,gus,C.gus,`gus`]);
+  return {rows:R,tot:tot,fa:fa,ag:ag,g:g,sav:sav,ing:ing,mg:ing-g-minTot,freed:freed,col:e};
+}
+function renderPlan2(p){
+  if(!p.tot)return `<p class='err'>Captura tu aguinaldo para calcular el reparto.</p>`;
+  var s=`<svg class='donut' viewBox='0 0 42 42' role='img' aria-label='Gráfica de cómo se reparte tu dinero'><circle cx='21' cy='21' r='15.9155' fill='none' stroke='var(--line)' stroke-width='6'/>`,off=25;
+  p.rows.forEach(function(r){var pc=r[1]/p.tot*100;s+=`<circle cx='21' cy='21' r='15.9155' fill='none' stroke='`+r[2]+`' stroke-width='6' stroke-dasharray='`+pc+` `+(100-pc)+`' stroke-dashoffset='`+off+`'/>`;off-=pc});
+  s+=`<text x='21' y='21' text-anchor='middle' class='ctr' font-size='4.2' font-weight='700'>`+M(p.tot)+`</text><text x='21' y='25.5' text-anchor='middle' class='ctr2' font-size='2.6'>en total</text></svg>`;
+  var h=`<h2 style='margin-top:14px'>Tu plan en palabras sencillas</h2><p>Vas a recibir <b>`+M(p.tot)+`</b>`+(p.fa&&p.ag?` (`+M(p.ag)+` de aguinaldo y `+M(p.fa)+` de tu fondo de ahorro)`:``)+`. Así te sugiero repartirlo:</p>`+s;
+  p.rows.forEach(function(r){h+=`<div class='bk'><span><i class='dot' style='background:`+r[2]+`'></i>`+esc(r[0])+` (`+Math.round(r[1]/p.tot*100)+`%)</span><b>`+M(r[1])+`</b></div>`});
+  h+=`<h2 style='margin-top:18px;font-size:1.1rem'>¿Qué significa cada parte?</h2><ul class='plain'>`;
+  p.rows.forEach(function(r){
+    var k=r[3],t=``;
+    if(k===`deuda`)t=`Con esto dejas de pagar intereses`+(p.freed?` y se libera tu pago de `+M(p.freed)+` al mes`:``)+`. Si esa deuda es a meses sin intereses, puedes dejarla para después.`;
+    else if(k===`urg`)t=`Apártalo hoy, en cuanto llegue el dinero, para que ese gasto no te agarre sin fondos.`;
+    else if(k===`col`)t=`Es dinero guardado solo para imprevistos: una enfermedad, una descompostura o quedarte sin ingreso un tiempo.`+(p.g?` Lo ideal es juntar 3 meses de gastos (`+M(3*p.g)+`). Con esto cubres cerca de `+((p.sav+p.col)/p.g).toFixed(1)+` meses.`:``);
+    else if(k===`meta`)t=`Apártalo en una cuenta aparte para eso, así no se mezcla con tu gasto diario.`;
+    else t=`Es el 10% de lo que recibes. Es tuyo para la cena, los regalos o lo que quieras, sin culpa. Cuando se acabe, se acabó: no lo estires con tarjeta ni a meses.`;
+    h+=`<li><b>`+esc(r[0])+`:</b> `+t+`</li>`;
+  });
+  h+=`</ul><h2 style='margin-top:18px;font-size:1.1rem'>Consejos para ti</h2><ul class='plain'>`;
+  h+=`<li>El día que te depositen, haz primero lo importante: paga lo que debes y aparta el colchón. Lo que se queda en tu cuenta de diario es lo que se gasta.</li>`;
+  h+=`<li>Guarda el colchón en una cuenta distinta a la de tu sueldo, o en CETES, para no tocarlo sin querer.</li>`;
+  if(p.fa)h+=`<li>Tu fondo de ahorro de `+M(p.fa)+` cuéntalo como parte del colchón. No lo uses para gastos de diario.</li>`;
+  if(p.ing>0){
+    if(p.mg<0)h+=`<li>Tus gastos y pagos son mayores que tu ingreso (te faltan `+M(-p.mg)+` al mes). Revisa qué gasto puedes recortar antes de pensar en nuevas metas.</li>`;
+    else if(p.mg<p.ing*0.1)h+=`<li>Casi todo tu ingreso se va en gastos: solo te sobran `+M(p.mg)+` al mes. Este dinero extra es tu oportunidad de respirar; intenta guardar aunque sea una parte de ese sobrante cada quincena.</li>`;
+  }
+  h+=`<li>No uses el aguinaldo como enganche de compras a meses: es un ingreso de una sola vez, no mensual.</li></ul>`;
+  return h+`<p class='mut' style='margin-top:8px'>Reparto orientativo; no es asesoría financiera certificada.</p>`;
+}
 function paintEst(){
   var v=$("est").value;
   document.querySelectorAll("#estOpts .opt").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.v===v)});
